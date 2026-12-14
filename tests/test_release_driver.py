@@ -16,6 +16,7 @@ class ReleaseDriverTest(unittest.TestCase):
         release_driver.require_release_scope(
             [
                 ".claude-plugin/plugin.json",
+                "gemini-extension.json",
                 "packaging/marketplaces/claude.json",
                 "packaging/openai/.codex-plugin/plugin.json",
                 "packaging/openai/plugin.json",

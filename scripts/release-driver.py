@@ -20,6 +20,7 @@ WORKFLOW = "plugin.yml"
 BRANCH = "main"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 ALLOWED_RELEASE_FILES = {
+    "gemini-extension.json",
     ".claude-plugin/plugin.json",
     "packaging/marketplaces/claude.json",
     "packaging/openai/plugin.json",
@@ -149,8 +150,20 @@ def checksum_digest(path):
 
 
 def verify_release(version):
-    for prefix in ("astria", "astria-claude", "astria-grok", "astria-marketplace"):
+    for prefix in ("astria", "astria-claude", "astria-grok", "astria-gemini", "astria-marketplace"):
         verify_release_asset(version, prefix)
+    verify_gemini_platform_assets(version)
+
+
+def verify_gemini_platform_assets(version):
+    # Gemini CLI installs only a release asset named for the host platform.
+    release = json.loads(
+        run(("gh", "release", "view", f"v{version}", "--repo", REPOSITORY, "--json", "assets"), capture=True)
+    )
+    expected = {f"{platform}.astria-gemini-{version}.zip" for platform in ("darwin", "linux", "win32")}
+    missing = expected - {asset["name"] for asset in release["assets"]}
+    if missing:
+        raise ReleaseError(f"GitHub release is missing Gemini assets: {', '.join(sorted(missing))}")
 
 
 def verify_release_asset(version, prefix):

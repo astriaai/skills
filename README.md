@@ -15,6 +15,8 @@ Releases contain:
 - `astria-X.Y.Z.zip`: OpenAI directory upload package.
 - `astria-claude-X.Y.Z.zip`: Claude web/desktop upload package.
 - `astria-grok-X.Y.Z.zip`: standalone Grok Build/Cursor package.
+- `astria-gemini-X.Y.Z.zip` (also published as `darwin.`, `linux.` and
+  `win32.` copies for Gemini CLI's platform lookup): Gemini CLI extension.
 
 From a source checkout, the download helper selects the latest release, checks
 its SHA-256, and extracts it without changing your host configuration:
@@ -111,6 +113,17 @@ plugin. Release ZIPs support local installation; this source-only repository
 is no longer a valid public Cursor submission. See
 [Cursor plugin distribution](https://cursor.com/docs/reference/plugins) and
 [Grok setup](docs/GROK.md). Live Grok Bot validation remains pending.
+
+## Install in Gemini CLI
+
+```bash
+gemini extensions install https://github.com/astriaai/skills
+```
+
+Gemini CLI installs the latest release's `astria-gemini` archive: the hosted
+MCP server, a `GEMINI.md` context file and the shared skills. Run
+`/mcp auth astria` in Gemini CLI to sign in with Astria OAuth, then
+`gemini extensions update astria` to pick up later releases.
 
 ## Install skills in other agents
 

@@ -15,6 +15,7 @@ MARKETPLACE_ROOT = ROOT / "dist" / "marketplace"
 PLUGIN_ROOT = MARKETPLACE_ROOT / "plugins" / "astria"
 CLAUDE_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-claude"
 GROK_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-grok"
+GEMINI_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-gemini"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -103,6 +104,21 @@ def validate_grok(claude):
     require(read_json(MARKETPLACE_ROOT / ".cursor-plugin" / "marketplace.json")["metadata"]["version"] == claude["version"], "Cursor marketplace version is stale")
 
 
+def validate_gemini(claude):
+    gemini = read_json(GEMINI_ROOT / "gemini-extension.json")
+    require(gemini == {
+        "name": claude["name"],
+        "version": claude["version"],
+        "description": claude["description"],
+        "mcpServers": {"astria": {"httpUrl": "https://mcp.astria.ai/mcp"}},
+    }, "Gemini extension manifest is stale")
+    require(read_json(ROOT / "gemini-extension.json") == gemini, "root Gemini extension manifest is stale")
+    require(file_map(GEMINI_ROOT / "skills") == file_map(PLUGIN_ROOT / "skills"), "Gemini skills differ from canonical skills")
+    require((GEMINI_ROOT / "GEMINI.md").read_bytes() == (ROOT / "packaging" / "gemini" / "GEMINI.md").read_bytes(), "Gemini context file is stale")
+    require((GEMINI_ROOT / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(), "Gemini license is stale")
+    require(not (GEMINI_ROOT / "bin").exists(), "Gemini package should use the hosted MCP")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-version")
@@ -176,6 +192,7 @@ def main():
 
     validate_tool_examples(sources)
     validate_grok(claude)
+    validate_gemini(claude)
 
     require((ROOT / "bin" / "astria").read_bytes() == (PLUGIN_ROOT / "bin" / "astria").read_bytes(), "generated CLI is stale")
     require((ROOT / "mcp.json").read_bytes() == (PLUGIN_ROOT / "mcp.json").read_bytes(), "generated MCP config is stale")

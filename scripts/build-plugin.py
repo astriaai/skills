@@ -11,12 +11,13 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
+GEMINI_PLATFORMS = ("darwin", "linux", "win32")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", nargs="?", type=Path, default=ROOT / "dist")
-    parser.add_argument("--target", choices=("openai", "openai-skills-only", "openai-studio", "claude", "grok", "marketplace"), default="openai")
+    parser.add_argument("--target", choices=("openai", "openai-skills-only", "openai-studio", "claude", "grok", "gemini", "marketplace"), default="openai")
     args = parser.parse_args()
     output_directory = args.output_directory.resolve()
     targets = {
@@ -25,6 +26,7 @@ def main():
         "openai-studio": ("astria-studio", "plugin.json"),
         "claude": ("astria-claude", ".claude-plugin/plugin.json"),
         "grok": ("astria-grok", ".grok-plugin/plugin.json"),
+        "gemini": ("astria-gemini", "gemini-extension.json"),
         "marketplace": ("astria-marketplace", "plugins/astria/plugin.json"),
     }
     prefix, manifest_path = targets[args.target]
@@ -83,6 +85,14 @@ def main():
     checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
     print(f"Built {archive}")
     print(f"SHA-256 {digest}")
+    if args.target == "gemini":
+        # Gemini CLI installs the first release asset prefixed with the host
+        # platform and otherwise falls back to the source tarball, because
+        # every release carries several archives.
+        for platform in GEMINI_PLATFORMS:
+            copy = output_directory / f"{platform}.{archive.name}"
+            copy.write_bytes(archive.read_bytes())
+            print(f"Built {copy}")
 
 
 if __name__ == "__main__":

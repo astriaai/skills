@@ -36,6 +36,8 @@ parameters there and synchronize Rails through `bin/sync-astria-mcp`.
   skill as a `"./<name>"` path.
 - `mcp.json` owns the portable HTTPS endpoint. `scripts/sync-plugin.py`
   generates root and packaged `.mcp.json` HTTP compatibility configs.
+  It also generates the root `gemini-extension.json` (Gemini CLI gallery
+  listing); the extension's context file is `packaging/gemini/GEMINI.md`.
 - `scripts/sync-plugin.sh --no-local-links` copies canonical skills (including
   references), manifests, MCP configuration and the vendored CLI to
   `dist/marketplace/plugins/`. Without that flag it also refreshes developer symlinks.

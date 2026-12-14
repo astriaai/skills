@@ -24,7 +24,8 @@ class ArtifactDistributionTest(unittest.TestCase):
             shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "dist", "plugins", ".cache", "__pycache__"))
             output = root / "dist"
             for target, prefix in (("openai", "astria"), ("claude", "astria-claude"),
-                                   ("grok", "astria-grok"), ("marketplace", "astria-marketplace")):
+                                   ("grok", "astria-grok"), ("gemini", "astria-gemini"),
+                                   ("marketplace", "astria-marketplace")):
                 result = subprocess.run(["python3", str(root / "scripts/build-plugin.py"), "--target", target],
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -71,6 +72,27 @@ class ArtifactDistributionTest(unittest.TestCase):
         self.assertEqual([plugin["source"] for plugin in pointer["plugins"]],
                          [{"source": "git-subdir", "url": "https://github.com/astriaai/skills.git",
                            "path": plugin["source"]["path"], "ref": "marketplace"} for plugin in codex["plugins"]])
+
+    def test_gemini_release_assets_are_installable_extensions(self):
+        # Gemini CLI installs the release asset named for the host platform; its root must be the extension.
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            result = subprocess.run(["python3", str(ROOT / "scripts/build-plugin.py"), str(output), "--target", "gemini"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())["version"]
+            archive = output / f"astria-gemini-{version}.zip"
+            for platform in ("darwin", "linux", "win32"):
+                self.assertEqual((output / f"{platform}.{archive.name}").read_bytes(), archive.read_bytes())
+            with zipfile.ZipFile(archive) as bundle:
+                names = set(bundle.namelist())
+                manifest = json.loads(bundle.read("gemini-extension.json"))
+            self.assertEqual(manifest["mcpServers"], {"astria": {"httpUrl": "https://mcp.astria.ai/mcp"}})
+            self.assertIn("GEMINI.md", names)
+            skills = json.loads((ROOT / "packaging/marketplaces/claude.json").read_text())["plugins"][0]["skills"]
+            for skill in skills:
+                self.assertIn(f"skills/{Path(skill).name}/SKILL.md", names)
+            self.assertEqual(json.loads((ROOT / "gemini-extension.json").read_text()), manifest)
 
     def test_rejects_corrupt_download_before_extracting(self):
         with tempfile.TemporaryDirectory() as directory:

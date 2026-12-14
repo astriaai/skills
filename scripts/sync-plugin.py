@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Materialize the OpenAI, Claude, and Grok plugins from canonical sources."""
+"""Materialize the OpenAI, Claude, Grok, and Gemini plugins from canonical sources."""
 
 import json
 import os
@@ -14,6 +14,7 @@ MARKETPLACE_ROOT = ROOT / "dist" / "marketplace"
 PLUGIN_ROOT = MARKETPLACE_ROOT / "plugins" / "astria"
 CLAUDE_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-claude"
 GROK_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-grok"
+GEMINI_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-gemini"
 CLAUDE_MARKETPLACE = ROOT / "packaging" / "marketplaces" / "claude.json"
 
 
@@ -98,6 +99,31 @@ def sync_grok():
     })
 
 
+def gemini_manifest():
+    manifest = read_json(ROOT / ".claude-plugin" / "plugin.json")
+    return {
+        "name": manifest["name"],
+        "version": manifest["version"],
+        "description": manifest["description"],
+        # Gemini CLI reads `url` as SSE; `httpUrl` selects Streamable HTTP.
+        "mcpServers": {
+            name: {"httpUrl": server["url"]}
+            for name, server in read_json(ROOT / "mcp.json")["mcpServers"].items()
+        },
+    }
+
+
+def sync_gemini():
+    # The root manifest lists the repository in the Gemini CLI gallery; the
+    # packaged extension adds the GEMINI.md context file and the skills.
+    manifest = gemini_manifest()
+    write_json(ROOT / "gemini-extension.json", manifest)
+    write_json(GEMINI_ROOT / "gemini-extension.json", manifest)
+    copy_file(ROOT / "packaging" / "gemini" / "GEMINI.md", GEMINI_ROOT / "GEMINI.md")
+    sync_tree(PLUGIN_ROOT / "skills", GEMINI_ROOT / "skills")
+    copy_file(ROOT / "LICENSE", GEMINI_ROOT / "LICENSE")
+
+
 def main():
     # This entire directory is build output. Remove files from older layouts
     # so stale payloads cannot leak into a release marketplace.
@@ -146,10 +172,11 @@ def main():
     copy_file(ROOT / ".mcp.json", CLAUDE_ROOT / ".mcp.json")
     copy_file(ROOT / "docs" / "CLAUDE.md", CLAUDE_ROOT / "README.md")
     sync_grok()
+    sync_gemini()
     copy_file(ROOT / "README.md", MARKETPLACE_ROOT / "README.md")
     copy_file(ROOT / "LICENSE", MARKETPLACE_ROOT / "LICENSE")
 
-    print(f"Synced {len(sources)} skills -> {PLUGIN_ROOT}, {CLAUDE_ROOT}, and {GROK_ROOT}")
+    print(f"Synced {len(sources)} skills -> {PLUGIN_ROOT}, {CLAUDE_ROOT}, {GROK_ROOT}, and {GEMINI_ROOT}")
 
 
 if __name__ == "__main__":

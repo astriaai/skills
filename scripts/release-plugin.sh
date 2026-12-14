@@ -12,6 +12,7 @@ python3 "$ROOT/scripts/validate-plugin.py" --expected-version "$VERSION"
 python3 "$ROOT/scripts/build-plugin.py" "$ROOT/dist"
 python3 "$ROOT/scripts/build-plugin.py" "$ROOT/dist" --target claude
 python3 "$ROOT/scripts/build-plugin.py" "$ROOT/dist" --target grok
+python3 "$ROOT/scripts/build-plugin.py" "$ROOT/dist" --target gemini
 
 python3 "$ROOT/scripts/build-plugin.py" "$ROOT/dist" --target marketplace
 

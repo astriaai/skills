@@ -19,7 +19,7 @@ The driver fetches tags and `origin/main`, refuses dirty, detached, stale, or
 already-tagged releases, then runs the existing `release-plugin.sh` preparation.
 It commits only canonical release metadata, creates an annotated
 tag, and atomically pushes the branch and tag. It waits for the tagged GitHub
-Actions run, verifies all four release archives against their published checksums
+Actions run, verifies all five release archives against their published checksums
 and local builds, downloads the marketplace and reinstalls `astria@astria`, and prints the OpenAI Platform
 URL for the manual directory step. Use `--skip-local-install` only on a machine
 that does not have the Codex marketplace configured.
@@ -141,6 +141,27 @@ describes user setup but currently gives no provider submission process.
 Contact `support@x.ai`, as listed on the [official contact page](https://x.ai/contact),
 to request catalog onboarding and review requirements. Public listing and
 Grok-specific validation remain pending. See [Grok setup](GROK.md).
+
+## Gemini CLI extension gallery
+
+Synchronization writes `gemini-extension.json` at the repository root and
+generates `dist/marketplace/plugins/astria-gemini` (manifest, `GEMINI.md`
+from `packaging/gemini/`, shared skills, license). The manifest declares the
+hosted MCP server with `httpUrl`; Gemini CLI reads `url` as SSE. Gemini CLI
+discovers Astria OAuth on the first 401 and registers its client dynamically.
+
+`python3 scripts/build-plugin.py dist --target gemini` builds
+`astria-gemini-X.Y.Z.zip` plus `darwin.`, `linux.` and `win32.` copies.
+`gemini extensions install <github-url>` downloads the release asset whose
+name starts with the host platform and otherwise falls back to the tag's
+source tarball, which would install only the root manifest's MCP server.
+
+The [extension gallery](https://geminicli.com/extensions/) crawls public
+repositories tagged with the GitHub topic `gemini-cli-extension` daily and
+requires `gemini-extension.json` at the repository root. Adding that topic to
+`astriaai/skills` is a one-time manual step. Gemini CLI was replaced by
+Antigravity CLI for unpaid and Google One users on June 18, 2026; Antigravity
+support for Gemini extensions is unverified.
 
 ## Grok Bot and Grok Build
 
