@@ -110,7 +110,7 @@ def validate_gemini(claude):
         "name": claude["name"],
         "version": claude["version"],
         "description": claude["description"],
-        "mcpServers": {"astria": {"httpUrl": "https://mcp.astria.ai/mcp"}},
+        "mcpServers": {"astria": {"type": "http", "url": "https://mcp.astria.ai/mcp"}},
     }, "Gemini extension manifest is stale")
     require(read_json(ROOT / "gemini-extension.json") == gemini, "root Gemini extension manifest is stale")
     require(file_map(GEMINI_ROOT / "skills") == file_map(PLUGIN_ROOT / "skills"), "Gemini skills differ from canonical skills")

@@ -147,7 +147,8 @@ Grok-specific validation remain pending. See [Grok setup](GROK.md).
 Synchronization writes `gemini-extension.json` at the repository root and
 generates `dist/marketplace/plugins/astria-gemini` (manifest, `GEMINI.md`
 from `packaging/gemini/`, shared skills, license). The manifest declares the
-hosted MCP server with `httpUrl`; Gemini CLI reads `url` as SSE. Gemini CLI
+hosted MCP server with `type: "http"` and `url`; Gemini CLI 0.73 deprecated
+`httpUrl`. `gemini extensions validate` accepts the package. Gemini CLI
 discovers Astria OAuth on the first 401 and registers its client dynamically.
 
 `python3 scripts/build-plugin.py dist --target gemini` builds

@@ -105,9 +105,9 @@ def gemini_manifest():
         "name": manifest["name"],
         "version": manifest["version"],
         "description": manifest["description"],
-        # Gemini CLI reads `url` as SSE; `httpUrl` selects Streamable HTTP.
+        # Gemini CLI deprecated `httpUrl`; `type: "http"` selects Streamable HTTP.
         "mcpServers": {
-            name: {"httpUrl": server["url"]}
+            name: {"type": "http", "url": server["url"]}
             for name, server in read_json(ROOT / "mcp.json")["mcpServers"].items()
         },
     }

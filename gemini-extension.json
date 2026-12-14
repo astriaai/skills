@@ -4,7 +4,8 @@
   "description": "Create product photos, virtual try-on images, fashion lookbooks, professional headshots from photos, and videos with Astria. Reuse people and product references across scenes or run saved photoshoot templates.",
   "mcpServers": {
     "astria": {
-      "httpUrl": "https://mcp.astria.ai/mcp"
+      "type": "http",
+      "url": "https://mcp.astria.ai/mcp"
     }
   }
 }

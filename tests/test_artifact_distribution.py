@@ -87,7 +87,7 @@ class ArtifactDistributionTest(unittest.TestCase):
             with zipfile.ZipFile(archive) as bundle:
                 names = set(bundle.namelist())
                 manifest = json.loads(bundle.read("gemini-extension.json"))
-            self.assertEqual(manifest["mcpServers"], {"astria": {"httpUrl": "https://mcp.astria.ai/mcp"}})
+            self.assertEqual(manifest["mcpServers"], {"astria": {"type": "http", "url": "https://mcp.astria.ai/mcp"}})
             self.assertIn("GEMINI.md", names)
             skills = json.loads((ROOT / "packaging/marketplaces/claude.json").read_text())["plugins"][0]["skills"]
             for skill in skills:
