@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "astria",
+  "displayName": "Astria",
+  "description": "Create product photos, virtual try-on images, fashion lookbooks, headshots and videos, and reuse people and products across scenes.",
+  "version": "1.5.27",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Create a fashion lookbook from my product references.",
+    "Generate consistent headshots from my photos.",
+    "Turn these images into a cinematic video storyboard."
+  ],
+  "author": {
+    "name": "Astria",
+    "url": "https://www.astria.ai"
+  },
+  "homepage": "https://www.astria.ai",
+  "repository": "https://github.com/astriaai/skills",
+  "license": "MIT",
+  "keywords": [
+    "image-generation",
+    "video-generation",
+    "fashion",
+    "photoshoots",
+    "fine-tuning"
+  ]
+}
