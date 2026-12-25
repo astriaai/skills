@@ -16,6 +16,7 @@ PLUGIN_ROOT = MARKETPLACE_ROOT / "plugins" / "astria"
 CLAUDE_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-claude"
 GROK_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-grok"
 GEMINI_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-gemini"
+ANTIGRAVITY_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-antigravity"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -119,6 +120,22 @@ def validate_gemini(claude):
     require(not (GEMINI_ROOT / "bin").exists(), "Gemini package should use the hosted MCP")
 
 
+def validate_antigravity(claude):
+    # Mirrors the fields the Antigravity Marketplace requires; `agy plugin validate --strict` is the full check.
+    plugin = read_json(ANTIGRAVITY_ROOT / "plugin.json")
+    require(plugin["$schema"] == "https://antigravity.google/schemas/v1/plugin.json", "invalid Antigravity schema")
+    for key in ("name", "version", "author", "homepage", "repository", "license"):
+        require(plugin[key] == claude[key], f"Antigravity {key} is stale")
+    require(120 <= len(plugin["description"]) <= 160, "Antigravity recommends a description of 120-160 characters")
+    require(len(plugin["suggestedPrompts"]) <= 3, "Antigravity allows at most three suggested prompts")
+    require((ANTIGRAVITY_ROOT / plugin["logo"]).read_bytes() == (PLUGIN_ROOT / "assets" / "logo.png").read_bytes(), "Antigravity logo is stale")
+    require(read_json(ANTIGRAVITY_ROOT / "mcp_config.json") == {"mcpServers": {"astria": {"url": "https://mcp.astria.ai/mcp"}}}, "incorrect Antigravity MCP config")
+    require(file_map(ANTIGRAVITY_ROOT / "skills") == file_map(PLUGIN_ROOT / "skills"), "Antigravity skills differ from canonical skills")
+    require((ANTIGRAVITY_ROOT / "README.md").read_bytes() == (ROOT / "packaging" / "antigravity" / "README.md").read_bytes(), "Antigravity README is stale")
+    require((ANTIGRAVITY_ROOT / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(), "Antigravity license is stale")
+    require(not (ANTIGRAVITY_ROOT / "bin").exists(), "Antigravity package should use the hosted MCP")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-version")
@@ -193,6 +210,7 @@ def main():
     validate_tool_examples(sources)
     validate_grok(claude)
     validate_gemini(claude)
+    validate_antigravity(claude)
 
     require((ROOT / "bin" / "astria").read_bytes() == (PLUGIN_ROOT / "bin" / "astria").read_bytes(), "generated CLI is stale")
     require((ROOT / "mcp.json").read_bytes() == (PLUGIN_ROOT / "mcp.json").read_bytes(), "generated MCP config is stale")

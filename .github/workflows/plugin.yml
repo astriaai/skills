@@ -45,6 +45,7 @@ jobs:
           scripts/build-plugin.py dist --target claude
           scripts/build-plugin.py dist --target grok
           scripts/build-plugin.py dist --target gemini
+          scripts/build-plugin.py dist --target antigravity
           scripts/build-plugin.py dist --target marketplace
       - uses: actions/upload-artifact@v4
         with:

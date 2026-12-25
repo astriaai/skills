@@ -17,7 +17,7 @@ GEMINI_PLATFORMS = ("darwin", "linux", "win32")
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", nargs="?", type=Path, default=ROOT / "dist")
-    parser.add_argument("--target", choices=("openai", "openai-skills-only", "openai-studio", "claude", "grok", "gemini", "marketplace"), default="openai")
+    parser.add_argument("--target", choices=("openai", "openai-skills-only", "openai-studio", "claude", "grok", "gemini", "antigravity", "marketplace"), default="openai")
     args = parser.parse_args()
     output_directory = args.output_directory.resolve()
     targets = {
@@ -27,6 +27,7 @@ def main():
         "claude": ("astria-claude", ".claude-plugin/plugin.json"),
         "grok": ("astria-grok", ".grok-plugin/plugin.json"),
         "gemini": ("astria-gemini", "gemini-extension.json"),
+        "antigravity": ("astria-antigravity", "plugin.json"),
         "marketplace": ("astria-marketplace", "plugins/astria/plugin.json"),
     }
     prefix, manifest_path = targets[args.target]

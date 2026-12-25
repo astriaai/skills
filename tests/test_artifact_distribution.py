@@ -25,6 +25,7 @@ class ArtifactDistributionTest(unittest.TestCase):
             output = root / "dist"
             for target, prefix in (("openai", "astria"), ("claude", "astria-claude"),
                                    ("grok", "astria-grok"), ("gemini", "astria-gemini"),
+                                   ("antigravity", "astria-antigravity"),
                                    ("marketplace", "astria-marketplace")):
                 result = subprocess.run(["python3", str(root / "scripts/build-plugin.py"), "--target", target],
                                         capture_output=True, text=True)

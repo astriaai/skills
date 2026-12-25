@@ -161,8 +161,30 @@ The [extension gallery](https://geminicli.com/extensions/) crawls public
 repositories tagged with the GitHub topic `gemini-cli-extension` daily and
 requires `gemini-extension.json` at the repository root. Adding that topic to
 `astriaai/skills` is a one-time manual step. Gemini CLI was replaced by
-Antigravity CLI for unpaid and Google One users on June 18, 2026; Antigravity
-support for Gemini extensions is unverified.
+Antigravity CLI for unpaid and Google One users on June 18, 2026. Astria is in
+the gallery as `@astriaai/astria` (checked December 25, 2026).
+
+## Antigravity Marketplace
+
+Synchronization generates `dist/marketplace/plugins/astria-antigravity` in
+Antigravity's native format: `plugin.json`, `mcp_config.json`, the logo,
+`README.md` from `packaging/antigravity/`, and the shared skills. The portable
+`astria` package is not enough: Antigravity ignores its `mcp.json` unless an
+experimental flag is on. Check the package with the real validator, which CI
+does not have:
+
+```bash
+scripts/sync-plugin.sh --no-local-links
+agy plugin validate --strict dist/marketplace/plugins/astria-antigravity
+```
+
+A release publishes the folder on the `marketplace` branch, at
+`https://github.com/astriaai/skills/tree/marketplace/plugins/astria-antigravity`.
+Submit that address through the
+[partner intake form](https://forms.gle/2EX5RFYPoJe1UgxR9) linked from
+[Build plugins](https://antigravity.google/docs/build-plugins/). Google gives no
+review time or status page. Astria's OAuth registration is open, so
+Antigravity's callback addresses need no allowlisting.
 
 ## Grok Bot and Grok Build
 

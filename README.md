@@ -17,6 +17,7 @@ Releases contain:
 - `astria-grok-X.Y.Z.zip`: standalone Grok Build/Cursor package.
 - `astria-gemini-X.Y.Z.zip` (also published as `darwin.`, `linux.` and
   `win32.` copies for Gemini CLI's platform lookup): Gemini CLI extension.
+- `astria-antigravity-X.Y.Z.zip`: Antigravity plugin.
 
 From a source checkout, the download helper selects the latest release, checks
 its SHA-256, and extracts it without changing your host configuration:
@@ -124,6 +125,17 @@ Gemini CLI installs the latest release's `astria-gemini` archive: the hosted
 MCP server, a `GEMINI.md` context file and the shared skills. Run
 `/mcp auth astria` in Gemini CLI to sign in with Astria OAuth, then
 `gemini extensions update astria` to pick up later releases.
+
+## Install in Antigravity
+
+Extract `astria-antigravity-X.Y.Z.zip` and install the extracted directory:
+
+```bash
+agy plugin validate --strict /absolute/path/astria-antigravity
+agy plugin install /absolute/path/astria-antigravity
+```
+
+Antigravity opens the browser for Astria sign-in on first use.
 
 ## Install skills in other agents
 

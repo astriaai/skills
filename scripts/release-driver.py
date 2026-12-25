@@ -150,7 +150,7 @@ def checksum_digest(path):
 
 
 def verify_release(version):
-    for prefix in ("astria", "astria-claude", "astria-grok", "astria-gemini", "astria-marketplace"):
+    for prefix in ("astria", "astria-claude", "astria-grok", "astria-gemini", "astria-antigravity", "astria-marketplace"):
         verify_release_asset(version, prefix)
     verify_gemini_platform_assets(version)
 

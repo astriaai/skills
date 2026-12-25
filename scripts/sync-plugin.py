@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Materialize the OpenAI, Claude, Grok, and Gemini plugins from canonical sources."""
+"""Materialize the OpenAI, Claude, Grok, Gemini, and Antigravity plugins from canonical sources."""
 
 import json
 import os
@@ -15,6 +15,7 @@ PLUGIN_ROOT = MARKETPLACE_ROOT / "plugins" / "astria"
 CLAUDE_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-claude"
 GROK_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-grok"
 GEMINI_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-gemini"
+ANTIGRAVITY_ROOT = MARKETPLACE_ROOT / "plugins" / "astria-antigravity"
 CLAUDE_MARKETPLACE = ROOT / "packaging" / "marketplaces" / "claude.json"
 
 
@@ -124,6 +125,35 @@ def sync_gemini():
     copy_file(ROOT / "LICENSE", GEMINI_ROOT / "LICENSE")
 
 
+def sync_antigravity():
+    manifest = read_json(ROOT / ".claude-plugin" / "plugin.json")
+    portable = read_json(ROOT / "packaging" / "openai" / "plugin.json")
+    interface = portable["extensions"]["com.openai"]["interface"]
+    write_json(ANTIGRAVITY_ROOT / "plugin.json", {
+        "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+        "name": manifest["name"],
+        "displayName": interface["displayName"],
+        "description": "Create product photos, virtual try-on images, fashion lookbooks, headshots and videos, and reuse people and products across scenes.",
+        "version": manifest["version"],
+        "logo": "assets/logo.png",
+        "suggestedPrompts": interface["defaultPrompt"],
+        "author": manifest["author"],
+        "homepage": manifest["homepage"],
+        "repository": manifest["repository"],
+        "license": manifest["license"],
+        "keywords": portable["keywords"],
+    })
+    # Antigravity registers its own OAuth client dynamically, so the URL is enough.
+    write_json(ANTIGRAVITY_ROOT / "mcp_config.json", {"mcpServers": {
+        name: {"url": server["url"]}
+        for name, server in read_json(ROOT / "mcp.json")["mcpServers"].items()
+    }})
+    copy_file(ROOT / "packaging" / "antigravity" / "README.md", ANTIGRAVITY_ROOT / "README.md")
+    copy_file(PLUGIN_ROOT / "assets" / "logo.png", ANTIGRAVITY_ROOT / "assets" / "logo.png")
+    sync_tree(PLUGIN_ROOT / "skills", ANTIGRAVITY_ROOT / "skills")
+    copy_file(ROOT / "LICENSE", ANTIGRAVITY_ROOT / "LICENSE")
+
+
 def main():
     # This entire directory is build output. Remove files from older layouts
     # so stale payloads cannot leak into a release marketplace.
@@ -173,10 +203,11 @@ def main():
     copy_file(ROOT / "docs" / "CLAUDE.md", CLAUDE_ROOT / "README.md")
     sync_grok()
     sync_gemini()
+    sync_antigravity()
     copy_file(ROOT / "README.md", MARKETPLACE_ROOT / "README.md")
     copy_file(ROOT / "LICENSE", MARKETPLACE_ROOT / "LICENSE")
 
-    print(f"Synced {len(sources)} skills -> {PLUGIN_ROOT}, {CLAUDE_ROOT}, {GROK_ROOT}, and {GEMINI_ROOT}")
+    print(f"Synced {len(sources)} skills -> {PLUGIN_ROOT}, {CLAUDE_ROOT}, {GROK_ROOT}, {GEMINI_ROOT}, and {ANTIGRAVITY_ROOT}")
 
 
 if __name__ == "__main__":
