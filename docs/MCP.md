@@ -145,7 +145,8 @@ The server also lists tools that only its own result cards call: `search_astria_
 - Generation runs in the background. A generation tool returns an ID right
   away; call `get_prompt` with it until the media or an error is ready.
   Checking never charges.
-- Tools that create something accept an `idempotency_key`. Repeat a request
+- Generation tools, and most others that change data, accept an
+  `idempotency_key`. Repeat a request
   with the same key to retry safely: it is the same submission, not a new one.
 - Invalid input returns an error that names the field.
 
