@@ -2,7 +2,10 @@
   "mcpServers": {
     "astria": {
       "type": "http",
-      "url": "https://mcp.astria.ai/mcp"
+      "url": "https://mcp.astria.ai/mcp",
+      "http_headers": {
+        "X-Astria-Plugin-Version": "1.5.28"
+      }
     }
   }
 }

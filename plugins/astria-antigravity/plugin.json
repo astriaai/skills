@@ -3,7 +3,7 @@
   "name": "astria",
   "displayName": "Astria",
   "description": "Create product photos, virtual try-on images, fashion lookbooks, headshots and videos, and reuse people and products across scenes.",
-  "version": "1.5.27",
+  "version": "1.5.28",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Create a fashion lookbook from my product references.",

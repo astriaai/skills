@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Create product photos, virtual try-on images, fashion lookbooks, professional headshots from photos, and videos with Astria. Reuse people and product references across scenes or run saved photoshoot templates.",
-    "version": "1.5.27"
+    "version": "1.5.28"
   },
   "plugins": [
     {
       "name": "astria",
       "description": "Create product photos, virtual try-on images, fashion lookbooks, professional headshots from photos, and videos with Astria. Reuse people and product references across scenes or run saved photoshoot templates.",
-      "version": "1.5.27",
+      "version": "1.5.28",
       "homepage": "https://www.astria.ai",
       "category": "creative",
       "keywords": [
