@@ -20,6 +20,7 @@ WORKFLOW = "plugin.yml"
 BRANCH = "main"
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 ALLOWED_RELEASE_FILES = {
+    ".mcp.json",
     "gemini-extension.json",
     ".claude-plugin/plugin.json",
     "packaging/marketplaces/claude.json",

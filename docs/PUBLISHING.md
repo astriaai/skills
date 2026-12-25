@@ -221,5 +221,5 @@ catalog onboarding is a separate process and is unaffected by this change.
 The source checkout contains no generated `plugins/` tree. The builder generates
 packages automatically, so a fresh checkout can build any target without a
 manual synchronization step. CI validates generated content instead of requiring
-it to be committed. The release driver commits only the four versioned source
+it to be committed. The release driver commits only the versioned source
 metadata files. No release is published by a local build.
