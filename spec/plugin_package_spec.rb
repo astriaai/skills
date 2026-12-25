@@ -75,6 +75,11 @@ RSpec.describe 'Astria Grok package' do
     run_script('validate-plugin.py', '--expected-version', '9.8.7')
     expect(read_json('dist/marketplace/plugins/astria-grok/.grok-plugin/plugin.json').fetch('version')).to eq('9.8.7')
     expect(read_json('dist/marketplace/plugins/astria-grok/.cursor-plugin/plugin.json').fetch('version')).to eq('9.8.7')
+    # Each host reads static headers from its own field; Astria records the release from them.
+    { 'astria-claude/.mcp.json' => 'headers', 'astria/.mcp.json' => 'http_headers', 'astria-gemini/gemini-extension.json' => 'headers', }.each do |config, field|
+      server = read_json("dist/marketplace/plugins/#{config}").dig('mcpServers', 'astria')
+      expect(server.fetch(field)).to eq('X-Astria-Plugin-Version' => '9.8.7')
+    end
     ['grok', 'cursor'].each do |host|
       entry = read_json("dist/marketplace/.#{host}-plugin/marketplace.json").fetch('plugins').first
       expect(entry.fetch('version')).to eq('9.8.7')

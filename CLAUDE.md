@@ -35,7 +35,9 @@ parameters there and synchronize Rails through `bin/sync-astria-mcp`.
 - `packaging/marketplaces/claude.json` owns the canonical skill list. Add each
   skill as a `"./<name>"` path.
 - `mcp.json` owns the portable HTTPS endpoint. `scripts/sync-plugin.py`
-  generates root and packaged `.mcp.json` HTTP compatibility configs.
+  generates root and packaged `.mcp.json` HTTP compatibility configs. The
+  Claude Code, Codex and Gemini configs also send the release version in an
+  `X-Astria-Plugin-Version` header (`http_headers` in Codex, `headers` elsewhere).
   It also generates the root `gemini-extension.json` (Gemini CLI gallery
   listing); the extension's context file is `packaging/gemini/GEMINI.md`.
 - `scripts/sync-plugin.sh --no-local-links` copies canonical skills (including

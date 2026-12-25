@@ -75,6 +75,11 @@ def valid_example_value(value, field):
 
 
 
+def mcp_config(version=None, header_field=None):
+    headers = {header_field: {"X-Astria-Plugin-Version": version}} if header_field else {}
+    return {"mcpServers": {"astria": {"type": "http", "url": "https://mcp.astria.ai/mcp", **headers}}}
+
+
 def validate_grok(claude):
     grok = read_json(GROK_ROOT / ".grok-plugin" / "plugin.json")
     cursor = read_json(GROK_ROOT / ".cursor-plugin" / "plugin.json")
@@ -82,7 +87,7 @@ def validate_grok(claude):
     require(cursor == {**grok, "skills": "./skills/", "mcpServers": "./mcp.json"}, "Cursor manifest is stale")
     require(file_map(GROK_ROOT / "skills") == file_map(PLUGIN_ROOT / "skills"), "Grok skills differ from canonical skills")
     for filename in (".mcp.json", "mcp.json"):
-        require((GROK_ROOT / filename).read_bytes() == (ROOT / ".mcp.json").read_bytes(), f"Grok {filename} is stale")
+        require(read_json(GROK_ROOT / filename) == mcp_config(), f"Grok {filename} is stale")
     require((GROK_ROOT / grok["logo"]).read_bytes() == (PLUGIN_ROOT / "assets" / "logo.png").read_bytes(), "Grok logo is stale")
     require((GROK_ROOT / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(), "Grok license is stale")
     require((GROK_ROOT / "README.md").read_bytes() == (ROOT / "docs" / "GROK.md").read_bytes(), "Grok README is stale")
@@ -111,7 +116,7 @@ def validate_gemini(claude):
         "name": claude["name"],
         "version": claude["version"],
         "description": claude["description"],
-        "mcpServers": {"astria": {"type": "http", "url": "https://mcp.astria.ai/mcp"}},
+        **mcp_config(claude["version"], "headers"),
     }, "Gemini extension manifest is stale")
     require(read_json(ROOT / "gemini-extension.json") == gemini, "root Gemini extension manifest is stale")
     require(file_map(GEMINI_ROOT / "skills") == file_map(PLUGIN_ROOT / "skills"), "Gemini skills differ from canonical skills")
@@ -218,8 +223,8 @@ def main():
     require(mcp["$schema"] == "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "invalid MCP schema")
     require(mcp["mcpServers"] == {"astria": {"type": "streamable-http", "url": "https://mcp.astria.ai/mcp"}}, "incorrect Astria MCP endpoint")
     require(codex["mcpServers"] == "./.mcp.json", "Codex MCP wiring is missing")
-    require(read_json(PLUGIN_ROOT / ".mcp.json") == {"mcpServers": {"astria": {"type": "http", "url": "https://mcp.astria.ai/mcp"}}}, "incorrect compatibility MCP config")
-    require((ROOT / ".mcp.json").read_bytes() == (PLUGIN_ROOT / ".mcp.json").read_bytes(), "Claude and native MCP configs differ")
+    require(read_json(PLUGIN_ROOT / ".mcp.json") == mcp_config(version, "http_headers"), "incorrect Codex MCP config")
+    require(read_json(ROOT / ".mcp.json") == mcp_config(version, "headers"), "incorrect Claude MCP config")
     require(not (ROOT / "hooks" / "hooks.json").exists(), "CLI login hook must not run in MCP plugins")
     require(not (PLUGIN_ROOT / "hooks").exists(), "OpenAI directory packages cannot contain hooks")
     require(not list(PLUGIN_ROOT.rglob("*.pyc")), "generated plugin contains .pyc files")

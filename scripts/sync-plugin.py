@@ -60,6 +60,16 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+def mcp_config(header_field=None):
+    """HTTP MCP config. With header_field, each request also reports the installed release to Astria."""
+    version = read_json(ROOT / ".claude-plugin" / "plugin.json")["version"]
+    headers = {header_field: {"X-Astria-Plugin-Version": version}} if header_field else {}
+    return {"mcpServers": {
+        name: {**server, "type": "http", **headers}
+        for name, server in read_json(ROOT / "mcp.json")["mcpServers"].items()
+    }}
+
+
 def sync_grok():
     manifest = read_json(ROOT / ".claude-plugin" / "plugin.json")
     manifest.update({
@@ -74,7 +84,7 @@ def sync_grok():
     })
     sync_tree(PLUGIN_ROOT / "skills", GROK_ROOT / "skills")
     for filename in (".mcp.json", "mcp.json"):
-        copy_file(ROOT / ".mcp.json", GROK_ROOT / filename)
+        write_json(GROK_ROOT / filename, mcp_config())
     copy_file(PLUGIN_ROOT / "assets" / "logo.png", GROK_ROOT / "assets" / "logo.png")
     copy_file(ROOT / "LICENSE", GROK_ROOT / "LICENSE")
     copy_file(ROOT / "docs" / "GROK.md", GROK_ROOT / "README.md")
@@ -107,10 +117,7 @@ def gemini_manifest():
         "version": manifest["version"],
         "description": manifest["description"],
         # Gemini CLI deprecated `httpUrl`; `type: "http"` selects Streamable HTTP.
-        "mcpServers": {
-            name: {"type": "http", "url": server["url"]}
-            for name, server in read_json(ROOT / "mcp.json")["mcpServers"].items()
-        },
+        **mcp_config("headers"),
     }
 
 
@@ -184,13 +191,9 @@ def main():
 
     copy_file(ROOT / "bin" / "astria", PLUGIN_ROOT / "bin" / "astria", executable=True)
     copy_file(ROOT / "mcp.json", PLUGIN_ROOT / "mcp.json")
-    portable_mcp = read_json(ROOT / "mcp.json")
-    compatibility_mcp = {"mcpServers": {
-        name: {**server, "type": "http"}
-        for name, server in portable_mcp["mcpServers"].items()
-    }}
-    (ROOT / ".mcp.json").write_text(json.dumps(compatibility_mcp, indent=2) + "\n", encoding="utf-8")
-    copy_file(ROOT / ".mcp.json", PLUGIN_ROOT / ".mcp.json")
+    # Claude Code reads static headers from `headers`, Codex from `http_headers`.
+    write_json(ROOT / ".mcp.json", mcp_config("headers"))
+    write_json(PLUGIN_ROOT / ".mcp.json", mcp_config("http_headers"))
     # OAuth login is handled by the host; no CLI login hook is packaged.
     if (PLUGIN_ROOT / "hooks").exists():
         shutil.rmtree(PLUGIN_ROOT / "hooks")
