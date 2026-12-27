@@ -35,7 +35,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlparse
 
-VERSION = "1.36.0"
+VERSION = "1.39.0"
 
 
 def _platform_token():
@@ -113,12 +113,19 @@ PROMPT_FILTERS = {
     "review": {"mode": "truthy", "choices": ["pending", "ready", "comments", "synced"],
                "help": "filter by image review status; comments includes resolved comments"},
     "liked": {"mode": "flag", "help": "only prompts that have likes"},
+    "liked_by": {"mode": "truthy", "help": "only prompts liked by this user id, within the authorized scope"},
     "today": {"mode": "flag", "help": "only prompts created today"},
+    "date_range": {"mode": "truthy", "choices": ["today", "yesterday", "last_7_days", "last_30_days", "this_month", "last_month"],
+                   "help": "filter prompts by creation date, taking precedence over --today"},
     "archived": {"mode": "flag", "help": "only archived prompts; omitted selects unarchived prompts"},
     "is_multiperson": {"mode": "boolean", "help": "filter by multiperson status"},
     "is_video": {"mode": "boolean", "help": "filter by video status"},
     "media_type": {"mode": "truthy", "choices": ["image", "video", "music"],
                    "help": "filter by media type; image excludes music; takes precedence over is_video"},
+    "video_model": {"mode": "truthy", "help": "filter videos by model family (e.g. seedance25), matching all of its variants"},
+    "resolution": {"mode": "truthy", "choices": ["1K", "2K", "4K", "8K"], "help": "filter images by output resolution"},
+    "video_resolution": {"mode": "truthy", "choices": ["480p", "720p", "1080p"],
+                         "help": "filter videos by output resolution, including older resolution-variant model ids"},
     "creation_source": {"mode": "truthy", "choices": ["web", "mcp", "cli", "photoshop", "api"],
                         "help": "filter by creation source"},
     "is_api": {"mode": "boolean", "help": "legacy filter: web versus all API-authenticated sources"},
@@ -138,7 +145,7 @@ API_OPERATIONS = {'list_models': {'method': 'GET',
                  'path': '/cli/models',
                  'fields': [],
                  'target': 'query',
-                 'result': {'object': {'default': ['default', 'gemini'],
+                 'result': {'object': {'default': ['default', None],
                                        'model_selection_guidance': ['model_selection_guidance', None],
                                        'default_video_model': ['default_video_model', None],
                                        'default_video_model_family': ['default_video_model_family', None],
@@ -196,7 +203,8 @@ API_OPERATIONS = {'list_models': {'method': 'GET',
                       'per_image': {'argument': 'image_caption', 'images': ['image_url', 'image']},
                       'characteristics': {'short_description': 'description', 'text': 'text'}},
  'generate_images': {'method': 'POST',
-                     'path': '/tunes/{model_id}/prompts',
+                     'path': '/prompts',
+                     'path_choice': ['model_id', '/tunes/{model_id}/prompts'],
                      'fields': [['prompt[text]', 'text', 'value'],
                                 ['prompt[num_images]', 'num_images', 'value'],
                                 ['prompt[seed]', 'seed', 'truthy'],
@@ -221,7 +229,8 @@ API_OPERATIONS = {'list_models': {'method': 'GET',
                                      'edit': 1,
                                      'generate': 2}},
  'generate_video': {'method': 'POST',
-                    'path': '/tunes/{model_id}/prompts',
+                    'path': '/prompts',
+                    'path_choice': ['model_id', '/tunes/{model_id}/prompts'],
                     'fields': [['prompt[text]', 'text', 'value'],
                                ['prompt[num_images]', 'num_images', 'value'],
                                ['prompt[seed]', 'seed', 'truthy'],
@@ -341,6 +350,10 @@ API_OPERATIONS.update({
             ["video_upscale_target_resolution", "video_upscale_target_resolution", "truthy"],
             ["video_fps_model", "video_fps_model", "truthy"]],
         "result": {}, "requires_any": ["video_upscale_model", "video_fps_model"]},
+    "save_media_as_prompt": {"method": "POST", "path": "/prompts", "target": "json_body", "root": "prompt",
+        "fields": [["text", "text", "value"], ["tune_id", "model_id", "value"], ["images", "blob_signed_ids", "json"],
+            ["orig_prompt_id", "source_prompt_id", "value"]],
+        "model": {"argument": "model", "output": "model_id"}, "result": {}},
     "attach_prompt_media": {"method": "POST", "path": "/prompts/{id}/images", "target": "json_body",
         "fields": [["blob_signed_id", "blob_signed_id", "value"]], "result": {}},
     "replace_prompt_media": {"method": "POST", "path": "/prompts/{id}/images", "target": "json_body",
@@ -387,11 +400,16 @@ API_OPERATIONS.update({
         "no_workspace": True},
     "reply_agent_run": {"method": "POST", "path": "/api/agent_runs/{id}/reply", "target": "json_body",
         "fields": [["tool_call_id", "tool_call_id", "value"], ["answers", "answers", "json"]], "result": {}, "no_workspace": True},
+    "nudge_agent_run": {"method": "POST", "path": "/api/agent_runs/{id}/nudge", "target": "json_body",
+        "fields": [["message", "message", "value"]], "result": {}, "no_workspace": True},
     "cancel_agent_run": {"method": "POST", "path": "/api/agent_runs/{id}/cancel", "target": "form", "fields": [], "result": {},
         "no_workspace": True},
 })
 API_OPERATIONS["run_template"]["fields"].append(["tune[tune_replacements]", "tune_replacements", "replacements"])
 API_OPERATIONS["run_template"]["requires_any"].append("tune_replacements")
+for reference_change in ("tunes_to_remove", "tunes_to_add"):
+    API_OPERATIONS["run_template"]["fields"].append([f"tune[{reference_change}][]", reference_change, "ids"])
+    API_OPERATIONS["run_template"]["requires_any"].append(reference_change)
 API_OPERATIONS["run_template"]["fields"].append(["tune[prompt_attributes]", "prompt_attributes", "attributes"])
 API_OPERATIONS["generate_video"]["fields"].append(["prompt[order_id]", "order_id", "truthy"])
 for generation_operation in ("generate_images", "generate_video", "generate_music"):
@@ -733,7 +751,7 @@ def fetch_models(cfg):
         "base_url": base_url(cfg),
         "fetched_at": int(time.time()),
         "ttl": payload.get("cache_ttl") or MODELS_TTL_DEFAULT,
-        "default": payload.get("default", "gemini"),
+        "default": payload.get("default"),
         "model_selection_guidance": payload.get("model_selection_guidance"),
         "default_video_model": payload.get("default_video_model"),
         "default_video_model_family": payload.get("default_video_model_family"),
@@ -908,7 +926,7 @@ def model_catalog(cfg):
     if record and record.get("models"):
         return record
     return {
-        "default": "gemini",
+        "default": None,
         "models": {name: {"tune_id": tid} for name, tid in MODEL_TUNES.items()},
         "builtin": True,
     }
@@ -1315,7 +1333,7 @@ def cmd_config(args, cfg):
             "profile": ACTIVE_PROFILE,
             "base_url": base_url(cfg),
             "workspace_id": resolve_workspace(cfg, None),
-            "default_model": cfg.get("default_model", "gemini"),
+            "default_model": cfg.get("default_model"),
             "default_num_images": cfg.get("default_num_images"),
             "config_path": str(CONFIG_PATH),
             "authenticated": bool(os.environ.get("ASTRIA_API_KEY") or os.environ.get("ASTRIA_AUTH_TOKEN") or cfg.get("api_key")),
@@ -1413,6 +1431,14 @@ def cmd_prompts_attach(args, cfg):
         args.blob_signed_id = direct_upload_records(cfg, [args.file])[0]["signed_id"]
     emit(execute_api_operation("replace_prompt_media" if args.replace else "attach_prompt_media", args, cfg))
 
+def cmd_prompts_save(args, cfg):
+    # Finished media made outside Astria becomes a prompt of its own: nothing is generated or charged.
+    if bool(args.files) == bool(args.blob_signed_ids):
+        die("provide local files or --blob-signed-id, not both")
+    if args.files:
+        args.blob_signed_ids = [record["signed_id"] for record in direct_upload_records(cfg, args.files)]
+    emit(execute_api_operation("save_media_as_prompt", args, cfg))
+
 def cmd_prompts_wait(args, cfg):
     ids = collect_prompt_ids(args)
     if not ids:
@@ -1506,7 +1532,8 @@ def _generate(args, cfg, video):
     name = "generate_video" if video else "generate_images"
     definition = API_OPERATIONS[name]
     reference_specs = parse_reference_specs(getattr(args, "references", None))
-    tune_id = resolve_model(cfg, args.model)
+    model = args.model if args.model is not None else cfg.get("default_model")
+    tune_id = resolve_model(cfg, model) if model is not None or reference_specs else None
     image_references = args.image_references or [] if video else []
     if len({"url" if remote_url(value) else "file" for value in image_references}) > 1:
         die("--image-reference cannot mix URLs and local files in one request")
@@ -1838,7 +1865,8 @@ def _id_list(value):
 
 
 def cmd_packs_run(args, cfg):
-    if not any((args.tune_id, args.title, args.name, args.image, args.image_url, args.tune_replacements)):
+    if not any((args.tune_id, args.title, args.name, args.image, args.image_url, args.tune_replacements,
+                args.tunes_to_remove, args.tunes_to_add)):
         die("nothing to run — pass --tune-id (existing tunes) or a training set (--title/--name/--image)")
     values = vars(args).copy()
     values["image"] = direct_uploads(cfg, args.image or [])
@@ -2010,6 +2038,10 @@ def cmd_agent_get(args, cfg):
 
 def cmd_agent_reply(args, cfg):
     emit(execute_api_operation("reply_agent_run", args, cfg))
+
+
+def cmd_agent_nudge(args, cfg):
+    emit(execute_api_operation("nudge_agent_run", args, cfg))
 
 
 def cmd_agent_cancel(args, cfg):
@@ -2627,6 +2659,13 @@ def build_parser(models_record=None):
     p.add_argument("file", nargs="?", help="PNG, JPEG, WebP or AVIF image, or MP4 video")
     p.add_argument("--blob-signed-id", help="signed upload ID from create_upload; upload the bytes before attaching")
     p.set_defaults(func=cmd_prompts_attach, replace=False, replace_blob_id=None)
+    p = prompts.add_parser("save", parents=[ws_parent], help="save finished images or MP4s made outside Astria (e.g. an edited film) as a new prompt; generates nothing and is free")
+    p.add_argument("files", nargs="*", help="PNG, JPEG, WebP or AVIF images, or MP4 videos")
+    p.add_argument("--blob-signed-id", dest="blob_signed_ids", action="append", help="signed upload ID from create_upload; upload the bytes before saving (repeatable)")
+    p.add_argument("--text", required=True, help="caption shown on the prompt card: what this media is")
+    p.add_argument("--model", default=None, help="model the card is filed under: pass the tune_id of the prompt the media was made from; defaults to the catalog image model")
+    p.add_argument("--source-prompt-id", help="prompt this media was made from; with several sources, the first")
+    p.set_defaults(func=cmd_prompts_save)
     images = sub.add_parser("images", help="manage prompt result images and videos").add_subparsers(dest="images_cmd", required=True)
     p = images.add_parser("replace", parents=[ws_parent], help="replace the sole result of the same media type and retain its original in debug history")
     p.add_argument("id", help="prompt ID")
@@ -2896,6 +2935,8 @@ def build_parser(models_record=None):
     p.add_argument("--tune-id", action="append", metavar="ID",
                    help="existing tune to run the pack against (repeatable; multi packs need >=1)")
     p.add_argument("--tune-replacements", type=structured_argument("tune_replacements"), help="JSON object mapping original reference IDs to arrays of replacement IDs; other template references remain fixed")
+    p.add_argument("--tunes-to-remove", help="template reference IDs to leave out of the run, comma-separated")
+    p.add_argument("--tunes-to-add", help="extra reference IDs added to every generated image, comma-separated")
     p.add_argument("--prompt-ids", help="subset of the pack's template prompt ids, comma-separated")
     p.add_argument("--brief", help="art-direction brief applied to the generated prompts")
     p.add_argument("--title", help="[train] tune title, e.g. the subject's name")
@@ -2947,7 +2988,7 @@ def build_parser(models_record=None):
     p.add_argument("--title", help="title for the imported Astria chat")
     p.add_argument("--open", action="store_true", help="open the Astria deep link after upload")
     p.set_defaults(func=cmd_agent_handoff)
-    # headless agent runs (A2A tasks): start, poll, answer, cancel
+    # headless agent runs (A2A tasks): start, poll, answer, nudge, cancel
     p = agent.add_parser("start", parents=[ws_parent], help="run the Astria agent headlessly, e.g. a /music-video skill")
     p.add_argument("message", help="the request for the agent; start with /skill-name to run a skill and include every HTTPS media URL it needs")
     p.set_defaults(func=cmd_agent_start)
@@ -2961,6 +3002,10 @@ def build_parser(models_record=None):
                    help='JSON object mapping each question text to the chosen option label, an array of labels for multi-select, '
                         'or the user\'s own words, e.g. {"Which location?": "Beach"}')
     p.set_defaults(func=cmd_agent_reply)
+    p = agent.add_parser("nudge", help="redirect an agent run with an instruction it adopts without asking (admin only)")
+    p.add_argument("id", help="task id of the agent run")
+    p.add_argument("message", help="the instruction: what to change or do next, in full, since the agent follows it as given")
+    p.set_defaults(func=cmd_agent_nudge)
     p = agent.add_parser("cancel", help="stop a working agent run")
     p.add_argument("id", help="task id of the agent run")
     p.set_defaults(func=cmd_agent_cancel)
@@ -3063,6 +3108,7 @@ OPERATION_POLICIES = {
     "update_prompt": (("prompts", "update"), False, set()),
     "archive_prompt": (("prompts", "archive"), False, set()),
     "enhance_video": (("prompts", "enhance"), False, set()),
+    "save_media_as_prompt": (("prompts", "save"), False, {"files"}),
     "attach_prompt_media": (("prompts", "attach"), False, {"file"}),
     "replace_prompt_media": (("images", "replace"), False, {"file"}),
     "list_templates": (("packs", "list"), True, set()),
@@ -3078,6 +3124,7 @@ OPERATION_POLICIES = {
     "start_agent_run": (("agent", "start"), False, set()),
     "get_agent_run": (("agent", "get"), True, set()),
     "reply_agent_run": (("agent", "reply"), False, set()),
+    "nudge_agent_run": (("agent", "nudge"), False, set()),
     "cancel_agent_run": (("agent", "cancel"), False, set()),
 }
 CLI_ONLY_COMMANDS = {
@@ -3115,11 +3162,12 @@ def validate_operation_coverage():
 
 OPERATION_DESCRIPTIONS = {
     'classify_image': 'Identify the subject class and characteristics of an image before creating a replacement reference. Supply source as a public HTTPS image URL, uploading local files with create_upload first. Optional class_name entries restrict the allowed classes. Returns class_name and available caption/description metadata, or error. Use the class_name with create_reference. May invoke a paid provider; requires an idempotency_key for safe retries.',
-    'compose_video_edit': 'Prepare the Variate workflow when the user wants to edit an existing video while preserving its shots, timing and performance. Supply brief and/or saved replacement reference IDs in tune_id. For new reference images, first use classify_image if their class is unknown, then create_reference. Returns video_prompt, video_model, generate_audio and num_images for generate_video. Submit those returned fields with the source video HTTPS URL as the only item of video_references, and the same workspace; use get_prompt to follow the generation. No source-video inspection is needed. This tool only writes the edit prompt and does not generate a video. Requires an idempotency_key; reuse it for identical retries.',
+    'compose_video_edit': 'Prepare the Variate workflow when the user wants to edit an existing video while preserving its shots, timing and performance: footage the user supplied, or an Astria generation whose performance the user approved. To change anything else in an Astria generation, regenerate from its source prompt with the change written in instead. Supply brief and/or saved replacement reference IDs in tune_id. For new reference images, first use classify_image if their class is unknown, then create_reference. Returns video_prompt, video_model, generate_audio and num_images for generate_video. Submit those returned fields with the source video HTTPS URL as the only item of video_references, and the same workspace; use get_prompt to follow the generation. No source-video inspection is needed. This tool only writes the edit prompt and does not generate a video. Requires an idempotency_key; reuse it for identical retries.',
     'inspect_image': 'Describe an image as image-generation prompt text using Astria. Pass source as a public HTTPS image URL. For a local image, first complete its create_upload upload and use the returned URL. Optional name entries omit the appearance of those named reference subjects, such as dress or shoes. This is a paid inspection. Requires an idempotency_key; reuse the same key and arguments for an identical retry. Returns description synchronously, or error if inspection fails. Does not generate an image.',
     'inspect_video': 'Start a paid video inspection to describe a video as timestamped text-to-video prompt text. Supply exactly one of file_url (public HTTPS) or blob_signed_id from a completed create_upload video upload. Optional tune_id reference IDs remove those subjects appearances from the description. Requires an idempotency_key; reuse the same key and arguments for a retry. Returns an inspection id and pending status immediately. Poll get_video_inspection every 2-5 seconds until completed or failed; do not resubmit to check progress.',
     'get_video_inspection': 'Poll a video inspection started with inspect_video. Pass its inspection id. Returns status pending, processing, completed or failed; completed includes description and available model/provider/usage metadata, failed includes error. Poll every 2-5 seconds while pending or processing and stop on completed or failed. Inspections expire one hour after their last update and are visible only to the user who started them. An unknown or expired inspection returns an error. Does not start an inspection or charge credits.',
     'enhance_video': 'Use this when the user asks to upscale a finished Astria video or increase its frame rate. Pass the prompt id of a completed video and either video_upscale_model or video_fps_model, not both; for both, call again with the first result id once it completes. Creates a new paid prompt and leaves the original unchanged. Each enhancement applies once per video. Use a unique idempotency_key per action and reuse it only for an identical retry. Returns the submitted prompt with id and cost_mc; check get_prompt for the final video or errors without resubmitting.',
+    'save_media_as_prompt': 'Use this to save finished media you made outside Astria generation, such as a film concatenated, subtitled or muxed from several prompts, as a new prompt card of its own. First prepare uploads with create_upload and successfully upload the bytes (sandbox outputs are already uploaded), then pass their blob_signed_ids with a text caption. Pass model as the tune_id of the prompt the media was made from and source_prompt_id as that prompt. Supports PNG, JPEG, WebP, AVIF and MP4. Does not generate anything and is free. For a new variant of one existing prompt use attach_prompt_media instead. Requires an idempotency_key; reuse it only for an identical retry. Returns the saved prompt with its id.',
     'attach_prompt_media': 'Append an uploaded image or MP4 to an existing prompt, for example a finished muxed film. First prepare an upload with create_upload and successfully upload its bytes, then pass its blob_signed_id and the prompt id. Supports PNG, JPEG, WebP, AVIF and MP4. Preserves existing results; does not generate or replace media. Requires an idempotency_key. Returns the saved asset and updated prompt; use get_prompt to view all results.',
     'replace_prompt_media': 'Replace a saved image or MP4 result only when requested. First successfully upload the replacement with create_upload, then pass its blob_signed_id and the prompt id. Omit replace_blob_id only when the prompt has exactly one result of the replacement media type; otherwise select its blob_id from get_prompt. Retains the original in debug history and preserves other results. Does not generate media. Requires an idempotency_key; reuse the same key and arguments for a retry. Returns the saved asset and updated prompt; use get_prompt with expand=["debug_images"] to inspect history.',
     'create_workspace': 'Create a separate brand/team workspace when requested. Supply its title and optional canonical website URL. Returns the workspace ID; use it on subsequent references, templates and generations. Does not invite members or generate images.',
@@ -3132,24 +3180,25 @@ OPERATION_DESCRIPTIONS = {
     'update_prompt': 'Assign an existing prompt to a template, clear template membership, or move it to an authorized workspace. Pass pack_id or base_pack_id as the string null to clear that assignment. Does not generate, delete or retry an image.',
     'archive_prompt': 'Archive an image, video or music prompt only when the user asks to archive, hide or clean up that result. Pass its id. Archiving hides the prompt from galleries and list_prompts without deleting its media or refunding credits; list_prompts archived=true finds archived prompts. Set unarchive=true to restore one. Requires an idempotency_key.',
     'archive_reference': 'Archive a saved reference only when the user asks to archive, hide or clean up that person, product or garment. Pass its id. Archiving hides the reference from list_references without deleting it or its training images; list_references archived=true finds archived references; templates and prompts that use it keep working. Set unarchive=true to restore one. Requires an idempotency_key. Returns id and archived.',
-    'detect_reference_regions': 'Detect the Lynx regions on one image of a saved product reference: small text, placed or all-over prints, logos and plaques or emblems that a generator tends to garble, which the Lynx pass repairs from the reference. Use when the user asks to detect, re-detect or refresh those regions. Pass the reference id and the image blob_id from orig_image_blob_ids of get_reference. Replaces the image\'s auto-detected regions but refuses while it has regions a person drew. Detection runs in the background, usually 15-40 seconds: returns blob_id and detecting=true, then follow with get_reference, whose lynx and lynx_autotag_status arrays are parallel to orig_image_blob_ids; a status of done or failed means it finished. Does not generate images. Requires an idempotency_key.',
-    'list_models': 'Use this when choosing an Astria image, video or music model or checking supported media inputs, image resolutions, aspect ratios, lyrics limits, speech voices, song prices, and defaults. Pass type (image, video or music) to get only that catalog. Returns the live model catalog and model names/tune IDs; does not generate media or spend credits. For video generation, submit null model and resolution fields unless the user explicitly selected them; let Astria resolve defaults. For images and music, use the explicit user selection or catalog default.',
+    'detect_reference_regions': "Detect the Lynx regions on one image of a saved product reference: small text, placed or all-over prints, logos and plaques or emblems that a generator tends to garble, which the Lynx pass repairs from the reference. Use when the user asks to detect, re-detect or refresh those regions. Pass the reference id and the image blob_id from orig_image_blob_ids of get_reference. Clears the image's existing auto-detected regions before queuing a new detection. If detection fails, the previous auto-detected regions are lost. Refuses if the image contains manually drawn regions. Detection runs in the background, usually 15-40 seconds: returns blob_id and detecting=true, then follow with get_reference, whose lynx and lynx_autotag_status arrays are parallel to orig_image_blob_ids; a status of done or failed means it finished. Does not generate images. Requires an idempotency_key.",
+    'list_models': 'Use this when choosing an Astria image, video or music model or checking supported media inputs, image resolutions, aspect ratios, lyrics limits, speech voices, song prices, and defaults. Pass type (image, video or music) to get only that catalog. Returns the live model catalog and model names/tune IDs; does not generate media or spend credits. A model\'s description, when present, is usage guidance: if unsure which model to use, review the descriptions and pick the model whose description names the task. For video generation, otherwise submit null model and resolution fields unless the user explicitly selected them; let Astria resolve defaults. For images and music, otherwise use the explicit user selection or catalog default.',
     'list_workspaces': 'Use this when finding an Astria workspace for a team or brand photoshoot. Returns authorized workspace IDs with their brand website, favicon and logo URLs, for duplicate detection. Use the selected ID consistently for references, templates, and generations. Does not create a workspace or generate media.',
     'list_references': 'Use this when finding a saved person, model, garment, product, or SKU for consistent photos, virtual try-on, headshots, or video. Search title/product name/SKU; gallery=true finds public model references. Returns reusable reference IDs and subject classes. Does not create references or generate media; inspect a selected match with get_reference.',
     'get_reference': 'Use this when inspecting a selected Astria identity or product reference and its training images before a photoshoot or try-on. Returns the saved subject class and reference details. A reference token uses <model_type:ID:1> followed by that class. Does not create or alter the reference.',
     'create_reference': 'Use this when a supplied person or product needs one reusable Astria reference for consistent headshots, virtual try-on, product shots, or multiple scenes. Provide real HTTPS photo URLs, a subject class in name, and a human label in title. Reuse an existing reference when available. Creates paid content only within the requested generation/reference scope; requires an idempotency_key. Returns the new reference ID and class; reuse them across generations. Does not return a finished photoshoot.',
     'generate_images': 'Use this when the user asks to create or edit images: product photography, ecommerce packshots, on-model fashion/virtual try-on, lookbooks, professional headshots from supplied photos, or consistent people/products across scenes. Reference tokens in text preserve selected subjects. Leave input_image and mask_image unset unless the skill you are following tells you to use them; a requested change to a generated image is a new prompt built from its source prompt, not an edit of the image. Separate scene briefs need separate submissions; num_images varies one brief. model is optional: omit it for the catalog default image model, and call list_models type=image only to choose another model or check resolutions. Respect an explicitly chosen provider. Prompt advice or a text-only storyboard is not a generation request. Creates paid Astria content within the requested scope; use a unique idempotency_key per action and reuse it only for an identical retry. Returns a submitted prompt with id and tune_id and an embedded result preview; check get_prompt for finished assets or errors without resubmitting.',
-    'generate_video': 'Use this when the user requests an Astria video, animating a photo/product, or motion with consistent person/product references. Provide video_prompt. Submit video_model=null and video_resolution=null unless the user explicitly selected those settings; Astria resolves its defaults. Do not select a model or resolution yourself or copy catalog defaults into the request. Call list_models type=video only to resolve an explicit selection or check capabilities. generate_audio=true picks the audio output of families that offer one. Use first_frame/last_frame for image-led video and video_references/audio_references only when the chosen model supports them; the prompt names their items by position as @Video1 and @Audio1. Do not call for storyboard writing, prompt advice, or an explicitly chosen other provider. Creates paid content within the requested scope; use a unique idempotency_key per action and reuse it only for an identical retry. Returns a submitted prompt with id and tune_id and an embedded result preview; check get_prompt for final video assets or errors without resubmitting.',
+    'generate_video': 'Use this when the user requests an Astria video, animating a photo/product, or motion with consistent person/product references. Provide video_prompt. Submit video_model=null and video_resolution=null unless the user explicitly selected those settings; Astria resolves its defaults. Do not select a model or resolution yourself or copy catalog defaults into the request. If unsure which model fits a specialized task such as lipsync or a talking avatar, call list_models type=video and review the descriptions: a model whose description names the task is the right selection, even though the user did not name it. Otherwise call list_models type=video only to resolve an explicit selection or check capabilities. generate_audio=true picks the audio output of families that offer one. Use first_frame/last_frame for image-led video and video_references/audio_references only when the chosen model supports them; the prompt names their items by position as @Video1 and @Audio1. Do not call for storyboard writing, prompt advice, or an explicitly chosen other provider. Creates paid content within the requested scope; use a unique idempotency_key per action and reuse it only for an identical retry. Returns a submitted prompt with id and tune_id and an embedded result preview; check get_prompt for final video assets or errors without resubmitting.',
     'generate_music': 'Use this when the user asks for an Astria song, jingle, soundtrack, background music, instrumental track, voiceover or narration. Provide text as the song description (genre, mood, instruments, vocals, tempo); pass lyrics with the model\'s section tags such as [Verse] and [Chorus] to sing given words, omit lyrics to let the model write them, or set instrumental=true for no vocals. For a speech model (voice in list_models type=music), text is the script read verbatim: pick voice from its options (each gives the voice\'s gender and delivery, e.g. Puck: Male, Upbeat) and put the delivery for the whole script in voice_style (not spoken); directions written in text are spoken, while inline cues such as <whispers>, <laugh>, <sigh>, <short pause> or <long pause> are performed and CAPS stress a word ("a VERY important point"). For a two-speaker dialogue, pass speakers instead of voice and start each line of text with its speaker\'s name, an optional (style) for that line and a colon, e.g. text "Joe (cheerful and friendly): How\'s it going today, Jane?\\nJane (calm and relaxed): Not too bad, how about you?" with speakers "Joe=Puck,Jane=Kore"; the names and styles are not spoken. A line\'s (style) can shift tone within it, e.g. (muttering, then reassuring), and |short replies| set in a line are the other speaker cutting in, e.g. "So the launch is Thursday |oh hmm| Are we actually ready?". model is optional and defaults to default_music_model; call list_models type=music to choose another music model or check lyrics length limits, section tags and the price of each kind of song. For MiniMax, audio_reference selects Music Cover: an MP3 with vocals, 6 seconds to 6 minutes, a 10-300 character style prompt, and no lyrics or instrumental flag. It does not guarantee preservation of exact event timing. Do not call for lyric writing or music advice alone; use generate_video generate_audio for native video sound. Creates paid content within the requested scope; use a unique idempotency_key per action and reuse it only for an identical retry. Returns a submitted prompt with id and tune_id; check get_prompt for the finished audio or errors without resubmitting.',
     'list_prompts': 'Use this when finding recent Astria images/videos, checking existing submissions after an uncertain response, or locating outputs from a saved photoshoot run. Filter by reference, template, order, text, review status, source, or media type. Does not generate or charge credits. Results include prompt IDs for get_prompt; expand prompt.comments to inspect review feedback.',
     'get_prompt': 'Use this when checking progress, finished images/videos, or errors for an existing Astria generation. Pass its returned id. Returns the current prompt and available assets with an embedded preview; no generation is submitted or charged. Pending or failed results must not be treated as a new generation request. expand prompt.comments includes image review feedback.',
     'list_templates': 'Use this when finding an existing reusable Astria photoshoot/template (also called a pack) for product images, lookbooks, or headshots. Returns accessible template names/slugs and thumbnails, most recently used first; inspect a selected template with get_template before run_template. Browsing does not run a photoshoot or spend credits.',
     'get_template': 'Use this when resolving a selected Astria photoshoot template by slug or ID before running it or inspecting its prompts, reference slots, and baseline pricing. Does not generate images or modify the template. Preserve the returned reference-slot order when calling run_template.',
     'get_template_text': 'Use this when reading what a template\'s prompts say, to learn from or rebuild them: each prompt\'s verbatim text, aspect ratio, model, references and example images, as plain text with one section per product class. A reply holds at most 50 prompts and counts the sections; read further with offset only when the user asks for more. Does not generate images or modify the template. Use get_template for its reference slots before run_template.',
-    'run_template': 'Use this when the user asks to run a saved Astria photoshoot/template on their person or product, repeat an existing lookbook with a new SKU, or generate portraits from a selected pack. Resolve the template and reference slots first with get_template; pass tune_id entries in slot order, supported photo inputs, or tune_replacements mapping original IDs to replacement ID arrays to swap selected products while retaining other references. Do not substitute one generic image for a requested template run, and do not run a template for browsing or pricing advice. Creates paid Astria content within the requested scope; requires an idempotency_key. prompt_attributes supplies additional per-prompt overrides as a JSON object of string values and takes precedence over matching named parameters. Returns the submitted order/prompt IDs; use list_prompts to find prompt IDs and get_prompt to check outputs without rerunning.',
+    'run_template': 'Use this when the user asks to run a saved Astria photoshoot/template on their person or product, repeat an existing lookbook with a new SKU, or generate portraits from a selected pack. Resolve the template and reference slots first with get_template; pass tune_id entries in slot order, supported photo inputs, or tune_replacements mapping original IDs to replacement ID arrays to swap selected products while retaining other references; tunes_to_remove leaves template references out and tunes_to_add adds extra ones to every image. Do not substitute one generic image for a requested template run, and do not run a template for browsing or pricing advice. Creates paid Astria content within the requested scope; requires an idempotency_key. prompt_attributes supplies additional per-prompt overrides as a JSON object of string values and takes precedence over matching named parameters. Returns the submitted order/prompt IDs; use list_prompts to find prompt IDs and get_prompt to check outputs without rerunning.',
     'start_agent_run': 'Delegate work to an Astria agent only when the user explicitly requests delegation or a required step cannot run in the current host. Execute workflows directly with available Astria tools and local capabilities; a named skill or multi-step request alone does not require an agent run. Assess available tools rather than desktop, web, or embedded client labels. Delegate only the necessary stage when practical: for muxing, pass existing video and audio URLs instead of regenerating them. Pass the workspace ID and a scoped message, starting with /skill-name when applicable, with every required HTTPS media URL (upload local files with create_upload first). The run may generate paid media within the request; requires an idempotency_key. Returns a task id; poll get_agent_run until completed, input_required, failed or canceled. Use generate_images, generate_video or generate_music for direct generations. An Astria agent run must never start another run.',
     'get_agent_run': 'Use this to follow a run started with start_agent_run; poll every 15-30 seconds while status.state is submitted or working. Returns the task: status.state (submitted, working, input_required, completed, failed or canceled), status.message with the agent\'s latest words, pending questions, artifacts and an Astria url. On input_required, put the questions to the user and answer them with reply_agent_run. Artifacts are the results: a file part has a downloadable uri (such as the final MP4) and a data part has a prompt_id for get_prompt. Does not start or charge anything.',
     'reply_agent_run': 'Use this when get_agent_run reports input_required. Pass the run id, the question\'s tool_call_id and answers mapping each question text to the chosen option label (an array of labels for multi-select, or the user\'s own words). The run resumes and may generate paid media within its original request; requires an idempotency_key. Then poll get_agent_run; the task can still show the answered question for a few seconds.',
+    'nudge_agent_run': 'Use this to redirect a run started with start_agent_run when the user changes the request, or when you supervise the run and it is drifting from what they asked. Pass the run id and a complete instruction: the agent adopts it as its direction at its next step without arguing or asking to confirm, and where it differs from the original request the instruction wins, so send only what the user wants. A run that already finished continues with the instruction as a new turn. The run may generate paid media to carry it out; requires an idempotency_key. Admin only. To answer a pending question use reply_agent_run. Then poll get_agent_run.',
     'cancel_agent_run': 'Use this only when the user asks to stop a run started with start_agent_run. Interrupts the working agent; generations it already submitted still finish and are billed. Only the user who started the run can cancel it. Requires an idempotency_key. Returns the task; get_agent_run reports canceled once the run stops.',
 }
 
@@ -3184,6 +3233,7 @@ def operation_parser(path):
 # cancelling stops an agent's work in progress.
 DESTRUCTIVE_OPERATIONS = {
     "update_reference", "update_prompt", "update_template", "update_workspace", "cancel_agent_run", "replace_prompt_media",
+    "detect_reference_regions",
 }
 
 
@@ -3228,6 +3278,8 @@ def operation_catalog():
             required.append("image_url")
         if name in ("attach_prompt_media", "replace_prompt_media"):
             required.append("blob_signed_id")
+        if name == "save_media_as_prompt":
+            required.append("blob_signed_ids")
         if name == "start_agent_run":
             required.append("workspace")
         if not readonly:
@@ -3280,7 +3332,7 @@ def operation_contract():
             "integer_arguments": [action.dest for action in actions if action.type is int]}
     return {"version": 1, "operations": operations, "cli_only_commands": {" ".join(path): reason for path, reason in CLI_ONLY_COMMANDS.items()}, "prompt_filters": PROMPT_FILTERS,
             "remote_media_arguments": sorted(REMOTE_MEDIA_ARGUMENTS),
-            "fallback_models": MODEL_TUNES, "fallback_default": "gemini"}
+            "fallback_models": MODEL_TUNES}
 
 
 def run_operation(name, arguments, transport):
