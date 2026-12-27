@@ -2618,7 +2618,7 @@ def build_parser(models_record=None):
     p.set_defaults(func=cmd_prompts_archive)
     p = prompts.add_parser("enhance", parents=[ws_parent], help="upscale a finished video or increase its frame rate, as a new paid prompt")
     p.add_argument("id", help="prompt ID of a finished video")
-    p.add_argument("--video-upscale-model", choices=["seedvr2"], help="upscaler; pass this or --video-fps-model, not both")
+    p.add_argument("--video-upscale-model", choices=["seedvr2", "kandinsky_video_sr_2"], help="upscaler; pass this or --video-fps-model, not both")
     p.add_argument("--video-upscale-target-resolution", choices=["720p", "1080p", "2k", "4k"], help="target for --video-upscale-model; defaults to 1080p")
     p.add_argument("--video-fps-model", choices=["video_fps_increaser"], help="frame interpolation; pass this or --video-upscale-model, not both")
     p.set_defaults(func=cmd_prompts_enhance)
