@@ -69,6 +69,23 @@ def install(version, destination):
     return destination
 
 
+def registered_source():
+    """The source Codex has registered under the name astria, or None."""
+    listed = subprocess.run(["codex", "plugin", "marketplace", "list", "--json"],
+                            check=True, capture_output=True, text=True).stdout
+    return next((marketplace["marketplaceSource"] for marketplace in json.loads(listed)["marketplaces"]
+                 if marketplace["name"] == "astria"), None)
+
+
+def register_codex(destination, registered):
+    # Codex refuses to add a marketplace name that is registered from another folder.
+    if registered and registered["source"] != str(destination):
+        print(f"Replacing the Astria marketplace registered from {registered['source']}", flush=True)
+        subprocess.run(["codex", "plugin", "marketplace", "remove", "astria"], check=True)
+    subprocess.run(["codex", "plugin", "marketplace", "add", str(destination)], check=True)
+    subprocess.run(["codex", "plugin", "add", "astria@astria"], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", help="semantic version; defaults to the latest published release")
@@ -77,6 +94,11 @@ def main():
     args = parser.parse_args()
     if args.register_codex and shutil.which("codex") is None:
         parser.error("codex is required for --register-codex")
+    registered = registered_source() if args.register_codex else None
+    # A Git registration keeps receiving releases; a local folder would pin it to one version.
+    if registered and registered["sourceType"] == "git":
+        parser.exit(1, f"install-plugin-release: Codex already gets Astria from {registered['source']}; "
+                       "update it with: codex plugin marketplace upgrade astria\n")
     version = args.version
     if version is None:
         release = json.loads(download(f"https://api.github.com/repos/{REPOSITORY}/releases/latest"))
@@ -88,9 +110,7 @@ def main():
         parser.exit(1, f"install-plugin-release: {error}\n")
     print(f"Verified and extracted Astria {version} to {destination}")
     if args.register_codex:
-        # An existing Git marketplace may require migration in the host's settings.
-        subprocess.run(["codex", "plugin", "marketplace", "add", str(destination)], check=True)
-        subprocess.run(["codex", "plugin", "add", "astria@astria"], check=True)
+        register_codex(destination, registered)
     else:
         print(f"Codex: codex plugin marketplace add {shlex.quote(str(destination))}")
         print("       codex plugin add astria@astria")

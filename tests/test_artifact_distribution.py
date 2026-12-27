@@ -125,6 +125,37 @@ class ArtifactDistributionTest(unittest.TestCase):
                 download.assert_not_called()
             self.assertEqual((destination / "user-file").read_text(), "keep")
 
+    def codex_calls(self, registered):
+        with patch.object(installer.subprocess, "run") as run:
+            installer.register_codex(Path("/plugins/new"), registered)
+        return [call.args[0][2:] for call in run.call_args_list]
+
+    def test_register_codex_replaces_only_a_different_local_registration(self):
+        install = [["marketplace", "add", "/plugins/new"], ["add", "astria@astria"]]
+        self.assertEqual(self.codex_calls(None), install)
+        self.assertEqual(self.codex_calls({"sourceType": "local", "source": "/plugins/new"}), install)
+        self.assertEqual(
+            self.codex_calls({"sourceType": "local", "source": "/plugins/old"}),
+            [["marketplace", "remove", "astria"], *install],
+        )
+
+    def test_register_codex_leaves_a_git_registration_alone(self):
+        registered = {"sourceType": "git", "source": "https://github.com/astriaai/skills.git"}
+        with (
+            patch("sys.argv", ["install-plugin-release.py", "--version", "1.5.28", "--register-codex"]),
+            patch("sys.stderr", new_callable=io.StringIO) as stderr,
+            patch.object(installer.shutil, "which", return_value="/usr/bin/codex"),
+            patch.object(installer, "registered_source", return_value=registered),
+            patch.object(installer, "install") as install,
+            patch.object(installer, "register_codex") as register,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            installer.main()
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertIn("codex plugin marketplace upgrade astria", stderr.getvalue())
+        install.assert_not_called()
+        register.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
